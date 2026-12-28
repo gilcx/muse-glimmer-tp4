@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+*.pem
+*.key
+*.safetensors
+/models/
+/cache/
+/legacy_tests/
+/results/
+/compose.override.yaml
+/compose.override.yml

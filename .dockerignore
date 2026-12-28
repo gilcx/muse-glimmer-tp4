@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!requirements.lock
+!patches/
+!patches/muse_glimmer.py
+!scripts/
+!scripts/entrypoint.sh
+!vendor/
+!vendor/kvwatch_v2/
+!vendor/kvwatch_v2/*.py
+!vendor/LICENSE

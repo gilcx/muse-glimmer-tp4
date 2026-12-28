@@ -1,0 +1,97 @@
+name: muse-glimmer-tp4
+services:
+  inference:
+    image: glimmer-tp4:a3b7c249e-kvwatch
+    build: .
+    network_mode: host
+    shm_size: 8gb
+    init: true
+    restart: "no"
+    stop_grace_period: 2m
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /cache
+      CUDA_VISIBLE_DEVICES: "0,1,2,3"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      TP: ${TP:-4}
+      PP: ${PP:-1}
+      NCCL_P2P_DISABLE: ${NCCL_P2P_DISABLE:-1}
+      NCCL_IB_DISABLE: "1"
+      VLLM_WORKER_MULTIPROC_METHOD: spawn
+      HF_HUB_OFFLINE: "1"
+      KVWATCH_HOST: 127.0.0.1
+      KVWATCH_PORT: "6768"
+      KVWATCH_INTERVAL_SECONDS: "1.0"
+      MAX_LEN: ${MAX_LEN:-524288}
+      MAX_SEQS: ${MAX_SEQS:-8}
+      CHUNK: ${CHUNK:-2048}
+      UTIL: ${UTIL:-0.95}
+      SPEC: ${SPEC:-7}
+      VLLM_API_KEY: ${VLLM_API_KEY:?Set VLLM_API_KEY in .env}
+      MAX_IMAGES: ${MAX_IMAGES:-15}
+      MAX_VIDEOS: ${MAX_VIDEOS:-0}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0","1","2","3"]
+              capabilities: [gpu]
+    volumes:
+      - type: bind
+        source: ./cache
+        target: /cache
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${TARGET_MODEL_DIR:-./models/NVFP4}
+        target: /models/NVFP4
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${DRAFT_STORE_DIR:-./models}
+        target: /draft-store
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CUDA_TOOLKIT_DIR:-/usr/local/cuda-13.4}
+        target: /usr/local/cuda
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json, os, urllib.request as u
+          u.urlopen('http://127.0.0.1:6767/health', timeout=3)
+          s = json.load(u.urlopen('http://127.0.0.1:6768/kv-cache', timeout=3))
+          assert (s['tp'], s['pp']) == (int(os.environ['TP']), int(os.environ['PP']))
+          assert len(s['layout']['workers']) == 4
+      interval: 30s
+      timeout: 10s
+      start_period: 20m
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "4"}
+
+  dashboard:
+    profiles: [dashboard]
+    image: kvwatch-tp4:4e29ddd
+    build:
+      context: https://github.com/gilcx/KVWatch.git#4e29ddd4eccdf9846cecf836cdfe8e73e8c83d3d
+    network_mode: host
+    depends_on: [inference]
+    environment:
+      DASHBOARD_ADDR: ${DASHBOARD_ADDR:-127.0.0.1:6769}
+      KVWATCH_URL: http://127.0.0.1:6768/kv-cache
+      VLLM_METRICS_URL: http://127.0.0.1:6767/metrics
+      NVIDIA_DRIVER_CAPABILITIES: utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0","1","2","3"]
+              capabilities: [gpu]
