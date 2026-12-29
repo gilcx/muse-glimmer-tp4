@@ -52,6 +52,32 @@ docker compose --profile dashboard up -d --build
 
 Open [http://127.0.0.1:6769](http://127.0.0.1:6769) on the host. The dashboard binds to loopback by default. Both services use host networking. Keep the vLLM listener and dashboard on trusted networks, or put them behind an authenticated proxy. Stop any existing server or dashboard that uses the same ports before starting this Compose project.
 
+## Benchmarks
+
+Measured on four RTX 3060 12 GB cards over PCIe Gen3 with NCCL shared memory, fixed DFlash-2 K7, and the default 524,288-token context limit.
+
+### Short-context decode
+
+Each request generated 512 tokens at low reasoning effort. C1 is the median decode rate across five runs, measured from first to last output chunk. C4 is the aggregate rate for one batch of four requests, measured over the full batch wall time. [Benchmark harness](https://github.com/lulakien/muse-glimmer-1.5-30b-rtx3090/blob/588e6401650e694828e203ba4f80fb593a81ac2d/bench/decode_ab.py)
+
+| Workload | C1 decode (tok/s) | C4 aggregate (tok/s) |
+| --- | ---: | ---: |
+| Code, greedy | 155.3 | 322.0 |
+| Code, sampled | 134.5 | 314.4 |
+| Prose, greedy | 71.2 | 165.7 |
+| Prose, sampled | 71.9 | 160.4 |
+
+### Cold prefill
+
+| Prompt length | Prefill (tok/s) | Time to first token |
+| --- | ---: | ---: |
+| 16K | 1,169 | 14.2 s |
+| 64K | 1,124 | 58.2 s |
+| 131K | 1,063 | 123.2 s |
+| 262K | 957 | 274.3 s |
+
+Tool calling passed, and the model recovered all three needles at each tested length from 16K through 250K.
+
 ## Build provenance
 
 - The image installs vLLM `0.36.0rc1.dev395+ga3b7c249e` and the pinned dependencies in `requirements.lock`. [vLLM commit](https://github.com/vllm-project/vllm/commit/a3b7c249ee8923e2c1382d20953c7dcead7d295e)
